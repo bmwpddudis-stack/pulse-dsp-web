@@ -1,0 +1,33 @@
+name: Rust WASM Build & Test
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Install wasm-pack
+        run: curl https://github.io -sSf | sh
+      - name: Run unit tests
+        run: cargo test --release
+      - name: Build WebAssembly package
+        run: wasm-pack build --target web --release --out-dir pkg
+      - name: Upload WASM build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulse-dsp-web-wasm
+          path: |
+            pkg/pulse_dsp_web.js
+            pkg/pulse_dsp_web.d.ts
+            pkg/pulse_dsp_web_bg.wasm
+            pkg/pulse_dsp_web_bg.wasm.d.ts
+            js/
