@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PulseDSP Web — Rust + WASM AudioWorklet Engine</title>
+  <style>
+    :root {
+      --bg: #0a0b0e;
+      --panel: #13161d;
+      --border: #232836;
+      --accent: #00f5a0;
+      --accent2: #00d9f5;
+      --text: #e6e9f0;
+      --muted: #848d9f;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      padding: 20px;
+      display: flex;
+      justify-content: center;
+    }
+    .app { width: 100%; max-width: 860px; display: flex; flex-direction: column; gap: 16px; }
+    header {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    h1 { font-size: 1.25rem; color: var(--accent); letter-spacing: 0.5px; }
+    .sub { font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+    .btn {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #05070a;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 18px;
+      font-weight: 800;
+      font-family: inherit;
+      cursor: pointer;
+      transition: transform 0.1s ease, opacity 0.2s;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn.stop { background: #ff4757; color: #fff; }
+    .presets { display: flex; flex-wrap: wrap; gap: 8px; }
+    .preset-btn {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-family: inherit;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+    .preset-btn:hover { border-color: var(--accent); color: var(--accent); }
+    canvas {
+      width: 100%;
+      height: 180px;
+      background: #07080b;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: block;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .card label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .card label span { color: var(--accent); font-weight: bold; }
+    input[type="range"], select {
+      width: 100%;
+      accent-color: var(--accent);
+      background: #0a0b0e;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px;
+      font-family: inherit;
+    }
+    .status {
+      font-size: 0.78rem;
+      color: var(--muted);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>PULSE-DSP-WEB // WASM ENGINE</h1>
+        <div class="sub">Zero-Allocation Rust AudioWorklet • PolyBLEP • ZDF-SVF • 4x Oversampling</div>
+      </div>
+      <button id="toggleBtn" class="btn">▶ ЗАПУСТИТЬ ДВИЖОК</button>
+    </header>
+
+    <div class="presets">
+      <button class="preset-btn" data-preset="bass">1. Underground Sub-Bass</button>
+      <button class="preset-btn" data-preset="acid">2. Acid ZDF Scream</button>
+      <button class="preset-btn" data-preset="hard">3. Hardstyle Raw Lead</button>
+      <button class="preset-btn" data-preset="arp">4. Entropy [1; 355] Arp</button>
+    </div>
+
+    <canvas id="scope" width="860" height="180"></canvas>
+
+    <div class="grid">
+      <div class="card">
+        <label>Waveform (PolyBLEP)</label>
+        <select id="wave">
+          <option value="1" selected>Sawtooth (PolyBLEP)</option>
+          <option value="2">Square / PWM (PolyBLEP)</option>
+          <option value="3">Triangle (PolyBLEP)</option>
+          <option value="0">Pure Sine</option>
+        </select>
+      </div>
+      <div class="card">
+        <label>Frequency <span id="freqVal">65 Hz</span></label>
+        <input id="freq" type="range" min="28" max="880" step="1" value="65" />
+      </div>
+      <div class="card">
+        <label>ZDF-SVF Cutoff <span id="cutVal">420 Hz</span></label>
+        <input id="cutoff" type="range" min="40" max="12000" step="1" value="420" />
+      </div>
+      <div class="card">
+        <label>ZDF Resonance (tanh) <span id="resVal">0.68</span></label>
+        <input id="res" type="range" min="0" max="0.98" step="0.01" value="0.68" />
+      </div>
+      <div class="card">
+        <label>4x Oversample Drive <span id="drvVal">4.5x</span></label>
+        <input id="drive" type="range" min="1" max="20" step="0.1" value="4.5" />
+      </div>
+      <div class="card">
+        <label>Master Gain <span id="gainVal">0.45</span></label>
+        <input id="gain" type="range" min="0" max="0.95" step="0.01" value="0.45" />
+      </div>
+    </div>
+
+    <div class="status" id="status">Статус: Готов к запуску. Нажмите «ЗАПУСТИТЬ ДВИЖОК».</div>
+  </div>
+
+  <script type="module">
+    let ctx = null;
+    let node = null;
+    let analyser = null;
+    let arpTimer = null;
+    let entropyState = 137;
+
+    const toggleBtn = document.getElementById('toggleBtn');
+    const statusEl = document.getElementById('status');
+    const canvas = document.getElementById('scope');
+    const c2d = canvas.getContext('2d');
+
+    const controls = {
+      wave: document.getElementById('wave'),
+      freq: document.getElementById('freq'),
+      cutoff: document.getElementById('cutoff'),
+      res: document.getElementById('res'),
+      drive: document.getElementById('drive'),
+      gain: document.getElementById('gain'),
+    };
+
+    function nextEntropy355() {
+      entropyState = (entropyState * 1664525 + 1013904223) >>> 0;
+      return (entropyState % 355) + 1;
+    }
+
+    function currentParams() {
+      return {
+        waveform: parseInt(controls.wave.value, 10),
+        frequency: parseFloat(controls.freq.value),
+        cutoff: parseFloat(controls.cutoff.value),
+        resonance: parseFloat(controls.res.value),
+        drive: parseFloat(controls.drive.value),
+        gain: parseFloat(controls.gain.value),
+      };
+    }
+
+    function syncParams() {
+      const p = currentParams();
+      document.getElementById('freqVal').textContent = `${p.frequency.toFixed(0)} Hz`;
+      document.getElementById('cutVal').textContent = `${p.cutoff.toFixed(0)} Hz`;
+      document.getElementById('resVal').textContent = p.resonance.toFixed(2);
+      document.getElementById('drvVal').textContent = `${p.drive.toFixed(1)}x`;
+      document.getElementById('gainVal').textContent = p.gain.toFixed(2);
+
+      if (!node) return;
+      if (node.port) {
+        node.port.postMessage({ type: 'params', ...p });
+        node.port.postMessage({ type: 'setParams', payload: p });
+      }
+      if (typeof node.setWaveform === 'function') node.setWaveform(p.waveform);
+      if (typeof node.setFrequency === 'function') node.setFrequency(p.frequency);
+      if (typeof node.setCutoff === 'function') node.setCutoff(p.cutoff);
+      if (typeof node.setResonance === 'function') node.setResonance(p.resonance);
+      if (typeof node.setDrive === 'function') node.setDrive(p.drive);
+      if (typeof node.setGain === 'function') node.setGain(p.gain);
+      if (typeof node.setParams === 'function') node.setParams(p);
+    }
+
+    Object.values(controls).forEach(el => el.addEventListener('input', syncParams));
+
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        clearInterval(arpTimer);
+        const p = btn.dataset.preset;
+        if (p === 'bass') {
+          controls.wave.value = '1'; controls.freq.value = 55; controls.cutoff.value = 260;
+          controls.res.value = 0.62; controls.drive.value = 6.5; controls.gain.value = 0.5;
+        } else if (p === 'acid') {
+          controls.wave.value = '1'; controls.freq.value = 110; controls.cutoff.value = 950;
+          controls.res.value = 0.92; controls.drive.value = 9.0; controls.gain.value = 0.45;
+        } else if (p === 'hard') {
+          controls.wave.value = '1'; controls.freq.value = 146.83; controls.cutoff.value = 3800;
+          controls.res.value = 0.55; controls.drive.value = 14.0; controls.gain.value = 0.45;
+        } else if (p === 'arp') {
+          controls.wave.value = '2'; controls.res.value = 0.84; controls.drive.value = 8.0;
+          const scale = [55, 65.41, 73.42, 82.41, 98, 110, 130.81, 164.81];
+          arpTimer = setInterval(() => {
+            const r = nextEntropy355();
+            controls.freq.value = scale[r % scale.length];
+            controls.cutoff.value = 220 + (r * 14);
+            syncParams();
+          }, 125);
+        }
+        syncParams();
+      });
+    });
+
+    function drawScope() {
+      requestAnimationFrame(drawScope);
+      c2d.fillStyle = '#07080b';
+      c2d.fillRect(0, 0, canvas.width, canvas.height);
+
+      if (!analyser) return;
+      const buf = new Uint8Array(analyser.fftSize);
+      analyser.getByteTimeDomainData(buf);
+
+      c2d.lineWidth = 2.5;
+      c2d.strokeStyle = '#00f5a0';
+      c2d.beginPath();
+      const slice = canvas.width / buf.length;
+      for (let i = 0; i < buf.length; i++) {
+        const y = (buf[i] / 128.0) * (canvas.height / 2);
+        if (i === 0) c2d.moveTo(0, y);
+        else c2d.lineTo(i * slice, y);
+      }
+      c2d.stroke();
+    }
+    drawScope();
+
+    const inlineFallbackWorklet = `
+      class PulseFallbackProcessor extends AudioWorkletProcessor {
+        constructor() {
+          super();
+          this.phase = 0;
+          this.ic1 = 0;
+          this.ic2 = 0;
+          this.p = { waveform: 1, frequency: 65, cutoff: 420, resonance: 0.68, drive: 4.5, gain: 0.45 };
+          this.port.onmessage = (e) => {
+            if (e.data && e.data.type === 'params') Object.assign(this.p, e.data);
+            if (e.data && e.data.type === 'setParams') Object.assign(this.p, e.data.payload);
+          };
+        }
+        polyBlep(t, dt) {
+          if (t < dt) { t /= dt; return t + t - t * t - 1.0; }
+          if (t > 1.0 - dt) { t = (t - 1.0) / dt; return t * t + t + t + 1.0; }
+          return 0.0;
+        }
+        process(_, outputs) {
+          const outL = outputs[0][0];
+          const outR = outputs[0][1] || outL;
+          const sr = sampleRate;
+          const dt = Math.min(0.45, Math.max(0.0001, this.p.frequency / sr));
+          const g = Math.tan(Math.PI * Math.min(18000, Math.max(20, this.p.cutoff)) / sr);
+          const k = 2.0 - 1.96 * Math.min(0.99, Math.max(0.0, this.p.resonance));
+          const a1 = 1.0 / (1.0 + g * (g + k));
+          const a2 = g * a1;
+          const a3 = g * a2;
+          const drv = Math.max(1.0, this.p.drive);
+          const norm = 1.0 / Math.tanh(drv);
+
+          for (let i = 0; i < outL.length; i++) {
+            let s = 0;
+            if (this.p.waveform === 0) {
+              s = Math.sin(2 * Math.PI * this.phase);
+            } else if (this.p.waveform === 1) {
+              s = 2.0 * this.phase - 1.0 - this.polyBlep(this.phase, dt);
+            } else if (this.p.waveform === 2) {
+              s = (this.phase < 0.5 ? 1.0 : -1.0) + this.polyBlep(this.phase, dt) - this.polyBlep((this.phase + 0.5) % 1.0, dt);
+            } else {
+              s = 4.0 * Math.abs(this.phase - 0.5) - 1.0;
+            }
+            this.phase += dt;
+            if (this.phase >= 1.0) this.phase -= 1.0;
+
+            const v3 = s - this.ic2;
+            const v1 = a1 * this.ic1 + a2 * v3;
+            const v2 = this.ic2 + a2 * this.ic1 + a3 * v3;
+            this.ic1 = Math.tanh(2.0 * v1 - this.ic1);
+            this.ic2 = 2.0 * v2 - this.ic2;
+
+            const shaped = Math.tanh(v2 * drv) * norm * this.p.gain;
+            outL[i] = shaped;
+            outR[i] = shaped;
+          }
+          return true;
+        }
+      }
+      registerProcessor('pulse-fallback-processor', PulseFallbackProcessor);
+    `;
+
+    async function bootEngine(audioCtx) {
+      try {
+        const mod = await import('./js/pulse-dsp-client.js');
+        const ClientClass = mod.PulseDspNode || mod.PulseDspClient || mod.default;
+        if (ClientClass && typeof ClientClass.create === 'function') {
+          const instance = await ClientClass.create(audioCtx, {
+            wasmUrl: './pkg/pulse_dsp_web_bg.wasm',
+            jsUrl: './pkg/pulse_dsp_web.js',
+            workletUrl: './js/pulse-worklet-processor.js'
+          });
+          return { audioNode: instance.node || instance, controller: instance, mode: 'Rust + WASM AudioWorklet' };
+        }
+      } catch (e) {
+        console.warn('WASM bundle fallback:', e);
+      }
+
+      const blob = new Blob([inlineFallbackWorklet], { type: 'application/javascript' });
+      const blobUrl = URL.createObjectURL(blob);
+      await audioCtx.audioWorklet.addModule(blobUrl);
+      const workletNode = new AudioWorkletNode(audioCtx, 'pulse-fallback-processor', { outputChannelCount: [2] });
+      return { audioNode: workletNode, controller: workletNode, mode: 'Standalone AudioWorklet DSP (PolyBLEP + ZDF-SVF)' };
+    }
+
+    toggleBtn.addEventListener('click', async () => {
+      if (ctx) {
+        clearInterval(arpTimer);
+        await ctx.close();
+        ctx = null; node = null; analyser = null;
+        toggleBtn.textContent = '▶ ЗАПУСТИТЬ ДВИЖОК';
+        toggleBtn.classList.remove('stop');
+        statusEl.textContent = 'Статус: Остановлено';
+        return;
+      }
+      try {
+        statusEl.textContent = 'Статус: Инициализация AudioContext и DSP-потока...';
+        ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000 });
+        if (ctx.state === 'suspended') await ctx.resume();
+
+        const booted = await bootEngine(ctx);
+        node = booted.controller;
+
+        analyser = ctx.createAnalyser();
+        analyser.fftSize = 1024;
+        booted.audioNode.connect(analyser);
+        analyser.connect(ctx.destination);
+        syncParams();
+
+        toggleBtn.textContent = '■ ОСТАНОВИТЬ ДВИЖОК';
+        toggleBtn.classList.add('stop');
+        statusEl.textContent = `Активно • ${booted.mode} • ${ctx.sampleRate} Hz`;
+      } catch (err) {
+        statusEl.textContent = `Ошибка: ${err.message}`;
+        console.error(err);
+      }
+    });
+  </script>
+</body>
+</html>
