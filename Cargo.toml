@@ -1,0 +1,39 @@
+[package]
+name = "pulse-dsp-web"
+version = "0.2.0"
+edition = "2021"
+authors = ["bmwpddudis-stack"]
+description = "Zero-allocation Rust + WebAssembly DSP engine for Web Audio AudioWorklet (PolyBLEP, ZDF-SVF, 4x Oversampling, 8-Voice Polyphony, Karplus-Strong, Hardstyle Kick)"
+documentation = "https://docs.rs/pulse-dsp-web"
+homepage = "https://bmwpddudis-stack.github.io/pulse-dsp-web/"
+repository = "https://github.com/bmwpddudis-stack/pulse-dsp-web"
+readme = "README.md"
+license = "Apache-2.0"
+keywords = ["dsp", "wasm", "audio-worklet", "synthesizer", "web-audio"]
+categories = ["multimedia::audio", "wasm", "no-std"]
+exclude = [
+    ".github/*",
+    "demo/*",
+    "scripts/*",
+    "dist/*",
+    "pkg/*",
+    "site/*",
+    "build.sh"
+]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "0.2"
+libm = "0.2"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = false
