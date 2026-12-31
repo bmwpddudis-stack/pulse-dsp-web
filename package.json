@@ -1,0 +1,44 @@
+{
+  "name": "pulse-dsp-web",
+  "version": "0.2.0",
+  "description": "Zero-allocation Rust + WebAssembly DSP engine for Web Audio AudioWorklet (PolyBLEP, ZDF-SVF, 4x Oversampling, 8-Voice Polyphony, Karplus-Strong, Hardstyle Kick)",
+  "type": "module",
+  "main": "./js/pulse-dsp-client.js",
+  "module": "./js/pulse-dsp-client.js",
+  "types": "./pkg/pulse_dsp_web.d.ts",
+  "exports": {
+    ".": {
+      "types": "./pkg/pulse_dsp_web.d.ts",
+      "import": "./js/pulse-dsp-client.js"
+    },
+    "./bundle": "./dist/pulse-dsp-bundle.js",
+    "./worklet": "./js/pulse-worklet-processor.js",
+    "./wasm": "./pkg/pulse_dsp_web_bg.wasm"
+  },
+  "files": [
+    "pkg/",
+    "js/",
+    "dist/pulse-dsp-bundle.js",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "dsp",
+    "webassembly",
+    "wasm",
+    "rust",
+    "web-audio",
+    "audio-worklet",
+    "synthesizer",
+    "polyblep",
+    "zdf-svf",
+    "karplus-strong",
+    "hardstyle"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bmwpddudis-stack/pulse-dsp-web.git"
+  },
+  "homepage": "https://bmwpddudis-stack.github.io/pulse-dsp-web/",
+  "license": "Apache-2.0"
+}
